@@ -1,7 +1,5 @@
 (function () {
   const M = () => window.ChuanMath;
-  const STORE = "chuan-math-api-v1";
-
   const PRESETS = {
     ellipse2025: {
       values: { type: "ellipse", axis: "x", a2: "4", b2: "2", lineMode: "area", x0: "0", y0: "-2", target: "√2" },
@@ -445,12 +443,6 @@
       wrap.append(num, body);
       host.append(wrap);
     });
-  }
-
-  function loadSettings() {
-    const base = { baseUrl: "https://api.x.ai/v1", model: "grok-4", apiKey: "" };
-    try { return Object.assign(base, JSON.parse(localStorage.getItem(STORE) || "{}")); }
-    catch (err) { return base; }
   }
 
   let pendingPreset = null;
@@ -1308,350 +1300,6 @@
         </details>
       </article>`;
     enrichPlain(host);
-  }
-
-  function mountSolve(host) {
-    host.innerHTML = `
-      <p class="eyebrow">人教 A 版 · 四川新高考Ⅱ卷</p>
-      <h2>先把图画对，再写过程</h2>
-      <p class="lead">上传题目照片，或直接写下方程。真题、变形专题、坐标系、圆锥曲线和立体几何在左侧。图仍然用这里的公式重算，用来核对模型的数。</p>
-      <p class="status" id="solve-status"></p>
-      <div class="entries">
-        <section class="entry">
-          <h3>上传解题</h3>
-          <div class="drop" id="drop">
-            <strong>把题目照片拖到这里</strong>
-            <span class="muted">也可以粘贴截图，或从相册选择。支持常见图片格式。</span>
-            <div class="row" style="justify-content:center">
-              <button class="btn" type="button" id="pick">选择图片</button>
-              <button class="btn ghost" type="button" id="clear" hidden>清除</button>
-              <button class="btn" type="button" id="read" hidden>按教材思路读这张图</button>
-            </div>
-            <img id="shot" alt="题目照片" hidden>
-            <input id="file" type="file" accept="image/*" hidden>
-          </div>
-        </section>
-        <section class="entry">
-          <h3>方程作图</h3>
-          <p class="muted">没有照片时，把椭圆、双曲线、抛物线或圆的方程写在这里。</p>
-          <textarea id="problem-text" placeholder="例如：椭圆 x²/4 + y²/2 = 1，直线 y=x-2"></textarea>
-          <div class="row">
-            <button class="btn" type="button" id="from-text">按这段方程作图</button>
-          </div>
-        </section>
-      </div>
-      <div class="shortcuts">
-        <span class="muted">场景捷径</span>
-        <button class="btn ghost" type="button" data-preset="ellipse2025">2025 椭圆</button>
-        <button class="btn ghost" type="button" data-solid="cube/perp">正方体垂直</button>
-      </div>
-      <p id="solve-error" class="error" hidden></p>
-      <div id="solve-result" hidden>
-        <div class="solve-grid">
-          <div class="card" id="solve-side"></div>
-          <article class="step-card" id="solve-doc"></article>
-          <div>
-            <div class="figure-card">
-              <canvas class="board" id="solve-conic" aria-label="根据题目参数重算的图形"></canvas>
-              <canvas class="board spin" id="solve-solid" aria-label="立体几何模型" hidden></canvas>
-            </div>
-            <p class="muted" id="solve-verify"></p>
-          </div>
-        </div>
-      </div>`;
-
-    const status = host.querySelector("#solve-status");
-    const drop = host.querySelector("#drop");
-    const file = host.querySelector("#file");
-    const shot = host.querySelector("#shot");
-    const read = host.querySelector("#read");
-    const clear = host.querySelector("#clear");
-    const error = host.querySelector("#solve-error");
-    let dataUrl = "";
-    const figure = window.ChuanFigure.mount(host.querySelector("#solve-conic"));
-    const solid = window.ChuanSolid.mount(host.querySelector("#solve-solid"));
-
-    fetch("/api/health").then((res) => res.json()).then((data) => {
-      status.textContent = data.ok
-        ? "本地服务已连上。点右上角齿轮保存密钥后，可以让模型读照片。"
-        : "图形可以离线用。读照片需要先运行 start.bat。";
-    }).catch(() => {
-      status.textContent = "直接打开文件时，圆锥曲线和立体几何都能用。读照片请双击 start.bat，再从它打开的页面进入。";
-    });
-
-    function showImage(url) {
-      dataUrl = url;
-      shot.src = url;
-      shot.hidden = false;
-      read.hidden = false;
-      clear.hidden = false;
-      drop.querySelector("strong").hidden = true;
-    }
-    function useFile(blob) {
-      if (!blob || !blob.type.startsWith("image/")) return;
-      const image = new Image();
-      const local = URL.createObjectURL(blob);
-      image.onload = () => {
-        const scale = Math.min(1, 1600 / image.width);
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(image.width * scale));
-        canvas.height = Math.max(1, Math.round(image.height * scale));
-        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-        URL.revokeObjectURL(local);
-        showImage(canvas.toDataURL("image/jpeg", 0.86));
-      };
-      image.src = local;
-    }
-
-    host.querySelector("#pick").addEventListener("click", () => file.click());
-    file.addEventListener("change", () => { if (file.files[0]) useFile(file.files[0]); });
-    clear.addEventListener("click", () => {
-      dataUrl = "";
-      shot.hidden = true;
-      read.hidden = true;
-      clear.hidden = true;
-      drop.querySelector("strong").hidden = false;
-      host.querySelector("#solve-result").hidden = true;
-    });
-    drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("over"); });
-    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-    drop.addEventListener("drop", (event) => {
-      event.preventDefault();
-      drop.classList.remove("over");
-      const blob = event.dataTransfer.files && event.dataTransfer.files[0];
-      if (blob) useFile(blob);
-    });
-    window.addEventListener("paste", (event) => {
-      if (currentRoute() !== "solve") return;
-      const items = event.clipboardData && event.clipboardData.items;
-      if (!items) return;
-      for (const item of items) {
-        if (item.type.startsWith("image/")) useFile(item.getAsFile());
-      }
-    });
-
-    host.querySelector("#from-text").addEventListener("click", () => {
-      try {
-        const parsed = M().parseProblemText(host.querySelector("#problem-text").value);
-        if (!parsed.type) throw new Error("没有看出是椭圆、双曲线、抛物线还是圆");
-        if ((parsed.type === "ellipse" || parsed.type === "hyperbola") && !parsed.a2) throw new Error("没有读出 x²、y² 下面的数");
-        if (parsed.type === "parabola" && !parsed.p) throw new Error("没有读出 y²=2px 这一类方程");
-        const values = { type: parsed.type, lineMode: parsed.line.mode === "slope" ? "slope" : "none" };
-        if (parsed.a2) {
-          values.a2 = String(parsed.a2);
-          values.b2 = String(parsed.b2);
-          values.axis = parsed.axis || "x";
-        }
-        if (parsed.p) {
-          values.p = String(parsed.p);
-          values.opening = parsed.opening || "right";
-        }
-        if (parsed.line.mode === "slope") {
-          values.k = String(parsed.line.k);
-          values.m = String(parsed.line.m);
-        }
-        pendingPreset = { values, note: "参数从你写下的方程读出。若和照片不一致，直接改左边的数。" };
-        error.hidden = true;
-        if (location.hash === "#conic") route();
-        else location.hash = "conic";
-      } catch (err) {
-        error.hidden = false;
-        error.textContent = (err.message || "没有读出来") + "。可以写成 x²/4 + y²/2 = 1，或到圆锥曲线页手填。";
-      }
-    });
-
-    read.addEventListener("click", () => recognize());
-
-    async function recognize() {
-      const settings = loadSettings();
-      if (!dataUrl) return;
-      if (!settings.apiKey) {
-        error.hidden = false;
-        error.textContent = "还没有密钥。点右上角齿轮保存后再读图。没有密钥时，例题和手填方程仍然可用。";
-        document.querySelector("#settings").showModal();
-        return;
-      }
-      error.hidden = true;
-      read.disabled = true;
-      read.textContent = "正在读题";
-      try {
-        const res = await fetch("/api/vision", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            baseUrl: settings.baseUrl,
-            model: settings.model,
-            apiKey: settings.apiKey,
-            messages: [
-              { role: "system", content: "你是四川高考数学教师，严格使用人教A版高中数学的概念和定理。只输出 JSON。" },
-              { role: "user", content: [
-                { type: "text", text: visionPrompt() },
-                { type: "image_url", image_url: { url: dataUrl } },
-              ] },
-            ],
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok || data.error) {
-          const detail = data.detail ? " " + String(data.detail).slice(0, 180) : "";
-          throw new Error((data.error || "读图失败") + detail);
-        }
-        const text = messageText(data);
-        showDoc(parseModel(text));
-      } catch (err) {
-        error.hidden = false;
-        error.textContent = err.message === "Failed to fetch"
-          ? "没有连上本地服务。请双击 start.bat，并从它打开的页面使用读图。"
-          : (err.message || "读图失败");
-      } finally {
-        read.disabled = false;
-        read.textContent = "按教材思路读这张图";
-      }
-    }
-
-    function showDoc(doc) {
-      const result = host.querySelector("#solve-result");
-      result.hidden = false;
-      const side = host.querySelector("#solve-side");
-      side.replaceChildren();
-      const img = document.createElement("img");
-      img.src = dataUrl;
-      img.alt = "题目照片";
-      img.style.width = "100%";
-      side.append(img);
-      const docEl = host.querySelector("#solve-doc");
-      docEl.replaceChildren();
-      const h = document.createElement("h3");
-      h.textContent = doc.title || "解题思路";
-      const chapter = document.createElement("p");
-      chapter.className = "muted";
-      chapter.textContent = doc.chapter || "";
-      docEl.append(h, chapter);
-      (doc.ideas || []).forEach((idea) => {
-        const p = document.createElement("p");
-        p.textContent = idea;
-        docEl.append(p);
-      });
-      renderSteps(docEl, doc.steps || []);
-      if (doc.answer) {
-        const answer = document.createElement("div");
-        answer.className = "answer";
-        answer.textContent = "模型给出的答案：" + doc.answer;
-        docEl.append(answer);
-      }
-      (doc.pitfalls || []).forEach((item) => {
-        const p = document.createElement("p");
-        p.textContent = "易错：" + item;
-        docEl.append(p);
-      });
-      const conicCanvas = host.querySelector("#solve-conic");
-      const solidCanvas = host.querySelector("#solve-solid");
-      const verify = host.querySelector("#solve-verify");
-      conicCanvas.hidden = true;
-      solidCanvas.hidden = true;
-      verify.textContent = "";
-      const figureSpec = doc.figure || { kind: "none" };
-      if (figureSpec.kind === "conic") {
-        try {
-          const input = conicInput(figureSpec);
-          const explained = M().explain(input);
-          conicCanvas.hidden = false;
-          figure.set({
-            curve: explained.curve,
-            prop: explained.prop,
-            hit: explained.hit,
-            show: { foci: true, directrix: true, asymptote: true, vertices: true, triangle: true },
-            animate: false,
-          });
-          verify.textContent = "这张图按模型给出的方程重算，不直接采用它的最终数字。"
-            + explained.answer + " 若和模型答案不一致，以联立过程为准，并把参数改到圆锥曲线页再看。";
-        } catch (err) {
-          verify.textContent = "模型给了作图参数，但这组数画不出来：" + err.message;
-        }
-      } else if (figureSpec.kind === "solid") {
-        const scene = figureSpec.scene;
-        const item = window.ChuanSolid.catalog.find((entry) => entry.id === scene);
-        if (!item) {
-          verify.textContent = "这道立体几何没有套进现成模型。文字过程可以看，图形请到立体几何页选最接近的柱、锥、台、球或翻折。";
-        } else {
-          solidCanvas.hidden = false;
-          const bag = {};
-          (item.fields || []).forEach((field) => { bag[field.key] = field.value; });
-          if (figureSpec.h != null && figureSpec.h !== "") {
-            if (bag.h != null) bag.h = String(figureSpec.h);
-            else if (bag.pc != null) bag.pc = String(figureSpec.h);
-          }
-          if (figureSpec.d != null && bag.d != null) bag.d = String(figureSpec.d);
-          if (figureSpec.angle != null && bag.angle != null) bag.angle = String(figureSpec.angle);
-          const graph = window.ChuanSolid.build(scene, figureSpec.proof || "", 0, { known: { [scene]: bag } });
-          solid.setGraph(graph, true);
-          verify.textContent = "模型只负责判断这是哪一种常见图形。角度和平行关系以图上这一步的定理为准，复杂的翻折不要硬套这个模型。";
-        }
-      } else {
-        verify.textContent = "这道题没有生成标准图形。圆锥曲线可以把方程打到上面的文本框；立体几何打开右侧导航里的模型对照。";
-      }
-      result.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }
-
-  function conicInput(fig) {
-    const line = fig.line || { mode: "none" };
-    return {
-      type: fig.type,
-      axis: fig.axis || "x",
-      a2: fig.a2 != null ? Number(fig.a2) : undefined,
-      b2: fig.b2 != null ? Number(fig.b2) : undefined,
-      p: fig.p != null ? Number(fig.p) : undefined,
-      opening: fig.opening || "right",
-      cx: Number(fig.cx || 0),
-      cy: Number(fig.cy || 0),
-      r: fig.r != null ? Number(fig.r) : undefined,
-      line: {
-        mode: line.mode || "none",
-        k: line.k != null ? Number(line.k) : 0,
-        m: line.m != null ? Number(line.m) : 0,
-        x: line.x != null ? Number(line.x) : 0,
-      },
-    };
-  }
-
-  function messageText(data) {
-    const content = data && data.choices && data.choices[0] && data.choices[0].message
-      ? data.choices[0].message.content
-      : "";
-    if (typeof content === "string") return content;
-    if (Array.isArray(content)) return content.map((part) => part.text || "").join("\n");
-    return "";
-  }
-
-  function parseModel(text) {
-    const start = text.indexOf("{");
-    const end = text.lastIndexOf("}");
-    if (start < 0 || end < start) throw new Error("模型没有返回可解析的解题结果");
-    const doc = JSON.parse(text.slice(start, end + 1));
-    doc.steps = (Array.isArray(doc.steps) ? doc.steps : []).slice(0, 16).map((step, index) => {
-      if (typeof step === "string") return { title: "步骤 " + (index + 1), paras: [{ t: "text", v: step }] };
-      let paras = Array.isArray(step.paras) ? step.paras : [];
-      paras = paras.filter((para) => para && (para.t === "text" || para.t === "math") && typeof para.v === "string");
-      if (!paras.length && typeof step.text === "string") paras = [{ t: "text", v: step.text }];
-      return { title: String(step.title || ("步骤 " + (index + 1))), paras };
-    });
-    doc.ideas = Array.isArray(doc.ideas) ? doc.ideas.map(String) : [];
-    doc.pitfalls = Array.isArray(doc.pitfalls) ? doc.pitfalls.map(String) : [];
-    return doc;
-  }
-
-  function visionPrompt() {
-    return [
-      "根据图片中的高中数学题解题。学生使用人教A版，参加四川新高考Ⅱ卷。",
-      "只用课内方法：圆锥曲线先写定义和标准方程，再联立、判别式、韦达。平行和垂直先写判定定理。角和距离用空间向量或面积射影，并说明取的是图上的哪一个角。不要把课外二级结论当作唯一过程。",
-      "能确定椭圆、双曲线、抛物线或圆的方程时，填写 figure.kind=conic，参数用数字。不确定就 kind=none，不要编造。",
-      "能判断是常见几何体时，填写 figure.kind=solid。scene 用 cube 正方体、box 长方体、triprism 直三棱柱、prism3 正三棱柱、hex 正六棱柱、tet 正四面体、tetra 任意四面体、corner 直角三棱锥、pyr3 正三棱锥、pyramid 正四棱锥、frustum 正四棱台、cylinder 圆柱、cone 圆锥、conefrust 圆台、sphere 球、fold 矩形翻折。对不上就 kind=none。",
-      "只输出一个 JSON，不要 Markdown。格式：",
-      '{"title":"","chapter":"人教A版章节","ideas":[""],"steps":[{"title":"","paras":[{"t":"text","v":""},{"t":"math","v":"latex"}]}],"answer":"","pitfalls":[""],"figure":{"kind":"none"}}',
-      "conic 示例：{\"kind\":\"conic\",\"type\":\"ellipse\",\"axis\":\"x\",\"a2\":4,\"b2\":2,\"line\":{\"mode\":\"slope\",\"k\":1.2,\"m\":-2}}。type 还可以是 hyperbola、parabola、circle。抛物线加 p 和 opening（right/left/up/down）。圆用 cx、cy、r。直线 mode 还可以是 vertical（用 x）或 none。",
-      "solid 示例：{\"kind\":\"solid\",\"scene\":\"cube\",\"proof\":\"perp\"}。proof 可以省略。cube 可用 parallel、perp、dihedral；box 用 slope、outsphere；sphere 用 section、inscribed；pyramid 用 angle；fold 用 fold。高度可加 h，球的截面距离可加 d。",
-    ].join("\n");
   }
 
   function mountAlgebra(host) {
@@ -2963,13 +2611,20 @@
     };
   }
 
+  const ROUTES = ["papers", "variant", "algebra", "conic", "solid", "methods"];
+
   function currentRoute() {
     const name = location.hash.replace("#", "");
-    return ["solve", "papers", "variant", "algebra", "conic", "solid", "methods"].includes(name) ? name : "solve";
+    return ROUTES.includes(name) ? name : "papers";
   }
 
   function route() {
+    const raw = location.hash.replace("#", "");
     const name = currentRoute();
+    if (raw !== name) {
+      try { history.replaceState(null, "", "#" + name); }
+      catch (err) { /* file:// may reject replaceState; the page still shows 真题 */ }
+    }
     document.querySelectorAll(".view").forEach((view) => {
       view.hidden = view.id !== "view-" + name;
     });
@@ -3053,32 +2708,12 @@
     if (event.key === "ArrowLeft") solidApi.move(-1);
   });
 
-  const settings = document.querySelector("#settings");
-  const settingsForm = document.querySelector("#settings-form");
-  document.querySelector("#open-settings").addEventListener("click", () => {
-    const saved = loadSettings();
-    settingsForm.elements.baseUrl.value = saved.baseUrl;
-    settingsForm.elements.model.value = saved.model;
-    settingsForm.elements.apiKey.value = saved.apiKey;
-    settings.showModal();
-  });
-  settingsForm.addEventListener("submit", (event) => {
-    if (event.submitter && event.submitter.value === "save") {
-      localStorage.setItem(STORE, JSON.stringify({
-        baseUrl: settingsForm.elements.baseUrl.value.trim(),
-        model: settingsForm.elements.model.value.trim(),
-        apiKey: settingsForm.elements.apiKey.value,
-      }));
-    }
-  });
-
   conicApi = mountConic(document.querySelector("#view-conic"));
   solidApi = mountSolid(document.querySelector("#view-solid"));
   algebraApi = mountAlgebra(document.querySelector("#view-algebra"));
   papersApi = mountPapers(document.querySelector("#view-papers"));
   const variantApi = mountVariant(document.querySelector("#view-variant"));
   mountMethods(document.querySelector("#view-methods"));
-  mountSolve(document.querySelector("#view-solve"));
   window.addEventListener("hashchange", route);
   route();
 })();
