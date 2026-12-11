@@ -1,0 +1,190 @@
+{
+  "format": "chuankao-paper",
+  "version": 1,
+  "title": "工坊样例 · 不是真题",
+  "source": "为了试用导入而写的练习，不是高考原卷。第 1 题没有图，第 2、3 题用板书图，第 4 题用圆锥曲线。最后一题故意不给长度，用来看「待核对」。",
+  "questions": [
+    {
+      "no": 1,
+      "type": "single",
+      "score": 5,
+      "topic": "集合",
+      "stem": "已知集合 A={1,2,3}，B={2,3,4}，则 A∩B = （ ）",
+      "options": ["{1,2}", "{2,3}", "{3,4}", "{1,2,3,4}"],
+      "answer": "B",
+      "steps": [
+        {
+          "title": "只留下两边都有的元素",
+          "paras": [
+            { "t": "text", "v": "交集是同时属于 A 和 B 的元素。1 只在 A 里，4 只在 B 里。" },
+            { "t": "math", "v": "A\\cap B=\\{2,3\\}" }
+          ]
+        }
+      ]
+    },
+    {
+      "no": 2,
+      "type": "blank",
+      "score": 5,
+      "topic": "向量",
+      "stem": "已知 a=(1,0)，b=(0,1)，则 |a+b| = ______。",
+      "answer": "√2",
+      "figureNote": "深蓝箭头是 a 和 b，红箭头是 a+b。直角标记在起点。",
+      "board": {
+        "kind": "vector",
+        "vectors": [
+          { "id": "a", "from": [0, 0], "to": [1, 0], "name": "a", "end": "终点 (1, 0)", "role": "given" },
+          { "id": "b", "from": [0, 0], "to": [0, 1], "name": "b", "end": "终点 (0, 1)", "role": "given" },
+          { "id": "sum", "from": [0, 0], "to": [1, 1], "name": "a+b", "end": "终点 (1, 1)", "role": "result", "tag": "|a+b|=√2" }
+        ],
+        "angles": [
+          { "id": "ab", "at": [0, 0], "a": "a", "b": "b", "label": "90°", "square": true }
+        ],
+        "notes": [
+          { "id": "mod", "text": "|a+b|=√2", "role": "result" }
+        ]
+      },
+      "steps": [
+        {
+          "title": "先画 a 和 b",
+          "paras": [
+            { "t": "text", "v": "a 的终点是 (1, 0)，b 的终点是 (0, 1)。两个箭头从同一点出发，互相垂直。" }
+          ],
+          "view": { "show": ["a", "b", "ab"] }
+        },
+        {
+          "title": "用模长公式",
+          "paras": [
+            { "t": "text", "v": "a+b=(1, 1)。红箭头就是这个和。" },
+            { "t": "math", "v": "|a+b|=\\sqrt{1^{2}+1^{2}}=\\sqrt{2}" }
+          ],
+          "view": { "show": ["a", "b", "ab", "sum", "mod"] }
+        }
+      ]
+    },
+    {
+      "no": 3,
+      "type": "written",
+      "score": 12,
+      "topic": "解三角形",
+      "stem": "在 △ABC 中，BC=3，AC=4，AB=5。（1）证明 △ABC 是直角三角形；（2）求面积。",
+      "answer": "直角在 C，面积 6",
+      "figureNote": "C 在原点，B 在 (3, 0)，A 在 (0, 4)。金色直角标记在 C。",
+      "board": {
+        "kind": "triangle",
+        "points": { "A": [0, 4], "B": [3, 0], "C": [0, 0] },
+        "sides": [
+          { "id": "a", "a": "B", "b": "C", "label": "3" },
+          { "id": "b", "a": "A", "b": "C", "label": "4" },
+          { "id": "c", "a": "A", "b": "B", "label": "5" }
+        ],
+        "angles": [
+          { "id": "Cang", "at": "C", "label": "直角", "role": "result" }
+        ],
+        "right": [
+          { "id": "Cright", "at": [0, 0], "u": [1, 0], "v": [0, 1] }
+        ],
+        "notes": [
+          { "id": "area", "text": "面积 6", "role": "result" }
+        ]
+      },
+      "steps": [
+        {
+          "title": "先把三边放上",
+          "paras": [
+            { "t": "text", "v": "把 C 放在原点，B 放在 (3, 0)，A 放在 (0, 4)。这时 BC=3，AC=4，AB=5。" }
+          ],
+          "view": { "show": ["a", "b", "c"] }
+        },
+        {
+          "title": "用勾股定理的逆定理",
+          "paras": [
+            { "t": "text", "v": "3²+4²=9+16=25=5²。BC²+AC²=AB²，所以直角在 C。" }
+          ],
+          "view": { "show": ["a", "b", "c", "Cang", "Cright"] }
+        },
+        {
+          "title": "求面积",
+          "paras": [
+            { "t": "math", "v": "S=\\dfrac{1}{2}\\times 3\\times 4=6" },
+            { "t": "text", "v": "两条直角边就是坐标轴上的 3 和 4。" }
+          ],
+          "view": { "show": ["a", "b", "c", "Cang", "Cright", "area"] }
+        }
+      ]
+    },
+    {
+      "no": 4,
+      "type": "blank",
+      "score": 5,
+      "topic": "抛物线",
+      "stem": "抛物线 y²=2x 的焦点坐标是 ______。",
+      "answer": "(1/2, 0)",
+      "figureNote": "红点是焦点，蓝点是顶点。金色虚线是准线 x=−1/2。",
+      "conic": {
+        "type": "parabola",
+        "opening": "right",
+        "p": "1",
+        "lineMode": "none",
+        "checks": { "foci": true, "vertices": true, "directrix": false }
+      },
+      "steps": [
+        {
+          "title": "先定 p",
+          "paras": [
+            { "t": "text", "v": "人教 A 版里，开口向右的抛物线写成 y²=2px。这里 y²=2x，所以 2p=2，p=1。焦点是 (p/2, 0)。" },
+            { "t": "math", "v": "\\left(\\dfrac{1}{2},0\\right)" }
+          ],
+          "view": {
+            "show": {
+              "foci": true,
+              "vertices": true,
+              "directrix": false,
+              "asymptote": false,
+              "triangle": false,
+              "line": false,
+              "chord": false,
+              "points": false
+            }
+          }
+        },
+        {
+          "title": "对照准线",
+          "paras": [
+            { "t": "text", "v": "准线是 x=−p/2=−1/2。焦点到准线的距离是 p=1。这一问只要焦点坐标。" }
+          ],
+          "view": {
+            "show": {
+              "foci": true,
+              "vertices": true,
+              "directrix": true,
+              "asymptote": false,
+              "triangle": false,
+              "line": false,
+              "chord": false,
+              "points": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "no": 5,
+      "type": "blank",
+      "score": 5,
+      "topic": "待核对",
+      "stem": "【样例】书面解析只写了「焦点到准线的距离是 p」，没有给出 p，也没有点的坐标。",
+      "answer": "",
+      "figureStatus": "待核对",
+      "figureNote": "材料里没有能画图的数。",
+      "steps": [
+        {
+          "title": "缺的数不要补",
+          "paras": [
+            { "t": "text", "v": "原解析只写了焦点到准线的距离是 p。待核对：原文没有给出 p，也没有点的坐标。答案留空，页面不补数，也不另画一张图。" }
+          ]
+        }
+      ]
+    }
+  ]
+}

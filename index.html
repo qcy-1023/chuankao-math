@@ -13,12 +13,13 @@
     <div class="seal">川</div>
     <div>
       <h1>川考数学工坊</h1>
-      <p>人教 A 版 · 四川新高考Ⅱ卷 · 真题、变形专题、坐标系、圆锥曲线和立体几何</p>
+      <p>人教 A 版 · 四川新高考Ⅱ卷 · 真题、导入试卷、变形专题和图形</p>
     </div>
   </header>
   <div class="shell">
     <nav>
       <button type="button" data-route="papers">真题</button>
+      <button type="button" data-route="import">导入试卷</button>
       <button type="button" data-route="variant">变形专题</button>
       <button type="button" data-route="algebra">坐标系</button>
       <button type="button" data-route="conic">圆锥曲线</button>
@@ -27,6 +28,7 @@
     </nav>
     <main>
       <section class="view" id="view-papers"></section>
+      <section class="view" id="view-import" hidden></section>
       <section class="view" id="view-variant" hidden></section>
       <section class="view" id="view-algebra" hidden></section>
       <section class="view" id="view-conic" hidden></section>
@@ -41,6 +43,7 @@
   <script src="js/papers.js"></script>
   <script src="js/board.js"></script>
   <script src="js/variant.js"></script>
+  <script src="js/import.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

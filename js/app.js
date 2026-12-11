@@ -453,6 +453,7 @@
   let solidApi = null;
   let algebraApi = null;
   let papersApi = null;
+  let importApi = null;
 
   function sliderDefaults(key) {
     const table = {
@@ -2611,7 +2612,537 @@
     };
   }
 
-  const ROUTES = ["papers", "variant", "algebra", "conic", "solid", "methods"];
+  function mountImport(host) {
+    const typeName = { single: "单选", multi: "多选", blank: "填空", written: "解答" };
+    const STORE = "chuan-math-import-v1";
+    let paper = null;
+    let current = "";
+    let query = "";
+    let player = null;
+    host.innerHTML = `
+      <p class="eyebrow">整卷导入 · 川考试卷包</p>
+      <h2>导入转换后的试卷</h2>
+      <p class="lead">先在网页外面，把整卷、答案和书面解析交给免费模型，并贴上转换提示词。模型写成川考试卷包之后，再把文件传到下面。页面不调用模型。文件只留在这台浏览器里。</p>
+      <div class="card drop" id="import-drop">
+        <p>把文件拖到这里，或选择文件。</p>
+        <p class="format-line"><span class="tag">支持</span>.json，以及内容为川考试卷包的 .md、.markdown、.txt。</p>
+        <p class="format-line"><span class="tag">不支持</span>直接上传 PDF、扫描件和图片。这些要先在网页外转成文字，再用转换提示词整理成川考试卷包。</p>
+        <div class="row">
+          <label class="btn" for="import-file">选择文件</label>
+          <button type="button" class="btn ghost" id="import-sample">导入样例</button>
+          <button type="button" class="btn ghost" id="import-copy">复制转换提示词</button>
+          <button type="button" class="btn ghost" id="import-clear" disabled>清除这卷</button>
+        </div>
+        <input class="file-input" id="import-file" type="file" accept=".json,.md,.markdown,.txt,application/json,text/markdown,text/plain">
+        <p class="muted" id="import-status">还没有导入。</p>
+        <p class="error" id="import-error" hidden></p>
+        <textarea id="import-prompt" hidden readonly></textarea>
+        <details class="format-note">
+          <summary>格式要点</summary>
+          <ul>
+            <li>格式名是川考试卷包，<code>format</code> 为 chuankao-paper，<code>version</code> 为 1。</li>
+            <li>每一题要有题号、题型、题干、答案和分步解析。选择题再写选项。</li>
+            <li>图形只接受一种：board（vector、bars、triangle、prob、plot）、conic、algebra 或 solid。</li>
+            <li>参数不确定就写「待核对」。页面不猜测，只显示文字解析。</li>
+            <li>说明在 docs/川考试卷包.md，提示词在 prompts/试卷转换提示词.md。</li>
+          </ul>
+        </details>
+      </div>
+      <div id="import-bank" hidden>
+        <h3 class="paper-title" id="import-title"></h3>
+        <p class="muted" id="import-source" hidden></p>
+        <label class="field import-search">搜索题干
+          <input id="import-q" placeholder="题干、题号或知识点">
+        </label>
+        <div class="bank">
+          <div class="qlist" id="import-list"></div>
+          <article class="card" id="import-detail"></article>
+        </div>
+      </div>`;
+
+    function showError(message) {
+      const node = host.querySelector("#import-error");
+      node.hidden = false;
+      node.textContent = message;
+    }
+    function hideError() {
+      const node = host.querySelector("#import-error");
+      node.hidden = true;
+      node.textContent = "";
+    }
+    function closePlayer() {
+      if (!player) return;
+      player.destroy();
+      player = null;
+    }
+    function persist(name, text) {
+      try {
+        localStorage.setItem(STORE, JSON.stringify({ name: name || "", text: text }));
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+    function legend(item) {
+      if (item.figureNote) return item.figureNote;
+      const kind = item.figure && item.figure.kind;
+      const board = item.figure && item.figure.board;
+      if (kind === "board" && board && board.kind === "vector") return "深蓝箭头是已知向量，红箭头是运算结果。";
+      if (kind === "board" && board && board.kind === "bars") return "条形高度是这一组的数值，红色是这一步标出的项。";
+      if (kind === "board" && board && board.kind === "triangle") return "实线是三角形的边。金色虚线是辅助线，直角标在图上。";
+      if (kind === "board" && board && board.kind === "prob") return "上面是分布列，下面的条形和表里是同一组数。红色是这一步用到的列。";
+      if (kind === "conic") return "红点是焦点，蓝点是顶点。金色虚线是准线或渐近线。";
+      if (kind === "algebra") return "蓝线是函数。绿线是导数。红点是极值，蓝点是零点。";
+      return "按住图形可以拖动旋转。";
+    }
+    function ensureDrawable(item) {
+      if (!item.figure) return item;
+      const view = (item.steps[0] && item.steps[0].view) || null;
+      try {
+        if (item.figure.kind === "board") {
+          const canvas = document.createElement("canvas");
+          window.ChuanBoard.draw(canvas, item.figure.board, view);
+        } else if (item.figure.kind === "conic") {
+          buildConicState(item.figure.preset, view);
+        } else if (item.figure.kind === "algebra") {
+          const preset = item.figure.preset;
+          const expr = window.ChuanAlgebra.buildExpr(preset.kind, preset.coeffs);
+          window.ChuanAlgebra.study(expr, {
+            xmin: Number(preset.xmin),
+            xmax: Number(preset.xmax),
+            tangent: preset.tangent || "",
+          });
+        } else if (item.figure.kind === "solid") {
+          const graph = solidGraph({ solid: item.figure.solid, solidKnown: item.figure.solidKnown }, view);
+          if (!graph) throw new Error("这个立体模型没有画出来");
+        }
+      } catch (err) {
+        return Object.assign({}, item, {
+          figure: null,
+          figureMessage: "图形数据无法绘制：" + (err.message || "页面没有画出这张图"),
+        });
+      }
+      return item;
+    }
+    function applyText(raw, name, fromStore) {
+      let result;
+      try {
+        result = window.ChuanImport.parsePaper(raw, { solidCatalog: window.ChuanSolid.catalog });
+      } catch (err) {
+        if (fromStore) localStorage.removeItem(STORE);
+        showError("文件没有导入。请检查是不是川考试卷包。");
+        return;
+      }
+      if (!result.ok) {
+        if (fromStore) localStorage.removeItem(STORE);
+        showError(result.error);
+        return;
+      }
+      const questions = result.paper.questions.map(ensureDrawable);
+      paper = {
+        title: result.paper.title,
+        source: result.paper.source,
+        year: result.paper.year,
+        fileName: name || "",
+        questions: questions,
+        kept: true,
+      };
+      current = questions[0].id;
+      query = "";
+      const box = host.querySelector("#import-q");
+      if (box) box.value = "";
+      hideError();
+      paper.kept = persist(name, raw);
+      paint();
+    }
+    function readFile(file) {
+      const name = file.name || "试卷";
+      if (/\.pdf$/i.test(name) || file.type === "application/pdf") {
+        showError("页面不能直接读 PDF。请先把文字交给模型，转成川考试卷包后再上传。扫描版也一样。");
+        return;
+      }
+      if (/^image\//.test(file.type) || /\.(png|jpe?g|gif|webp|bmp|heic)$/i.test(name)) {
+        showError("页面不接收图片。请上传 .json，或内容为川考试卷包的 .md、.markdown、.txt。");
+        return;
+      }
+      if (file.size > 1.5 * 1024 * 1024) {
+        showError("文件超过 1.5 MB，请拆成较小的试卷再导入。");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => applyText(String(reader.result || ""), name, false);
+      reader.onerror = () => showError("文件没有读出来。");
+      reader.readAsText(file, "UTF-8");
+    }
+    function filtered() {
+      const q = query.trim();
+      return paper.questions.filter((item) => {
+        if (!q) return true;
+        const blob = item.stem + item.topic + (item.no == null ? "" : String(item.no));
+        return blob.indexOf(q) >= 0;
+      });
+    }
+    function paint() {
+      closePlayer();
+      const status = host.querySelector("#import-status");
+      const bank = host.querySelector("#import-bank");
+      const clear = host.querySelector("#import-clear");
+      clear.disabled = !paper;
+      if (!paper) {
+        bank.hidden = true;
+        status.textContent = "还没有导入。";
+        return;
+      }
+      const withFigure = paper.questions.filter((item) => item.figure).length;
+      const name = paper.fileName ? "（" + paper.fileName + "）" : "";
+      status.textContent = "已导入：" + paper.title + name + "，共 " + paper.questions.length + " 题，其中 " + withFigure + " 题有图。"
+        + (paper.kept ? "" : " 这份较大，刷新后需要重新选择。");
+      bank.hidden = false;
+      host.querySelector("#import-title").textContent = paper.title;
+      const source = host.querySelector("#import-source");
+      source.textContent = paper.source || "";
+      source.hidden = !paper.source;
+      const rows = filtered();
+      const list = host.querySelector("#import-list");
+      list.replaceChildren();
+      if (!rows.some((item) => item.id === current) && rows[0]) current = rows[0].id;
+      rows.forEach((item) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "q-item";
+        if (item.id === current) button.setAttribute("aria-current", "true");
+        const title = document.createElement("strong");
+        const no = item.no == null ? "未编号" : "第 " + item.no + " 题";
+        title.textContent = no + " · " + typeName[item.type] + " · " + item.topic + (item.figure ? " · 有图" : "");
+        const preview = document.createElement("span");
+        setRich(preview, item.stem.length > 42 ? item.stem.slice(0, 42) + "…" : item.stem);
+        button.append(title, preview);
+        button.addEventListener("click", () => {
+          current = item.id;
+          paint();
+        });
+        list.append(button);
+      });
+      if (!rows.length) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "没有对上的题。";
+        list.append(empty);
+      }
+      paintDetail(rows.find((item) => item.id === current) || null);
+    }
+    function paintDetail(item) {
+      closePlayer();
+      const detail = host.querySelector("#import-detail");
+      detail.replaceChildren();
+      if (!item) {
+        const p = document.createElement("p");
+        p.className = "muted";
+        p.textContent = paper && paper.source ? paper.source : "换一个关键词。";
+        detail.append(p);
+        return;
+      }
+      const tags = document.createElement("div");
+      tags.className = "tags";
+      const labels = [];
+      if (item.no != null) labels.push("第 " + item.no + " 题");
+      labels.push(typeName[item.type] + (item.score != null ? " " + item.score + " 分" : ""));
+      labels.push(item.topic);
+      labels.push(item.figure ? "有图" : "无图");
+      labels.forEach((label) => {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = label;
+        tags.append(tag);
+      });
+      const stem = document.createElement("p");
+      setRich(stem, item.stem);
+      detail.append(tags, stem);
+      if (item.options) {
+        item.options.forEach((option, index) => {
+          const letter = "ABCDEFGH"[index] || String(index + 1);
+          const row = document.createElement("p");
+          row.className = "opt";
+          if (!item.answerMissing && item.type !== "blank" && item.type !== "written" && item.answer.indexOf(letter) >= 0) {
+            row.classList.add("hit");
+          }
+          setRich(row, letter + ". " + option);
+          detail.append(row);
+        });
+      }
+      const ans = document.createElement("div");
+      ans.className = "answer";
+      if (item.answerMissing) ans.textContent = "原卷未给出答案，页面没有补写。";
+      else setRich(ans, "答案 " + item.answer);
+      detail.append(ans);
+      if (!item.figure) {
+        const note = document.createElement("p");
+        note.className = "legend";
+        note.textContent = item.figureMessage || "这道题没有提供图形。";
+        detail.append(note);
+        if (item.figureNote) {
+          const extra = document.createElement("p");
+          extra.className = "muted";
+          extra.textContent = item.figureNote;
+          detail.append(extra);
+        }
+        if (!item.steps.length) {
+          const empty = document.createElement("p");
+          empty.className = "muted";
+          empty.textContent = "这道题没有分步解析。";
+          detail.append(empty);
+          return;
+        }
+        const steps = document.createElement("div");
+        detail.append(steps);
+        renderSteps(steps, item.steps, { folded: false });
+        return;
+      }
+      const stepsData = item.steps.length ? item.steps : [{
+        title: "图形",
+        paras: [{ t: "text", v: "原解析没有分步。图按文件里的数据画，没有另外编。" }],
+        view: null,
+      }];
+      const lab = document.createElement("div");
+      lab.className = "solution-lab";
+      const steps = document.createElement("div");
+      steps.className = "solution-steps";
+      stepsData.forEach((step, index) => {
+        const body = document.createElement("div");
+        const title = document.createElement("h3");
+        title.textContent = step.title;
+        body.append(title);
+        renderParas(body, step.paras);
+        const num = document.createElement("div");
+        num.className = "num";
+        num.textContent = String(index + 1);
+        const wrap = document.createElement("button");
+        wrap.type = "button";
+        wrap.className = "step";
+        wrap.dataset.step = String(index);
+        wrap.append(num, body);
+        steps.append(wrap);
+      });
+      const fig = document.createElement("aside");
+      fig.className = "solution-figure";
+      const stageTitle = document.createElement("h3");
+      stageTitle.className = "stage-title";
+      const card = document.createElement("div");
+      card.className = "figure-card";
+      const canvas = document.createElement("canvas");
+      const kind = item.figure.kind;
+      canvas.className = "board embed" + (kind === "solid" ? " spin" : "");
+      canvas.setAttribute("aria-label", kind === "solid" ? "这一步的立体图形" : "这一步的图形");
+      card.append(canvas);
+      const cap = document.createElement("p");
+      cap.className = "legend";
+      cap.textContent = legend(item);
+      const bar = document.createElement("div");
+      bar.className = "row";
+      const prev = document.createElement("button");
+      prev.type = "button";
+      prev.className = "btn ghost";
+      prev.textContent = "上一步";
+      const play = document.createElement("button");
+      play.type = "button";
+      play.className = "btn";
+      play.textContent = "播放";
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = "btn ghost";
+      next.textContent = "下一步";
+      bar.append(prev, play, next);
+      const meta = document.createElement("p");
+      meta.className = "muted fig-meta";
+      const error = document.createElement("p");
+      error.className = "error";
+      error.hidden = true;
+      fig.append(stageTitle, card, cap, bar, meta, error);
+      lab.append(steps, fig);
+      detail.append(lab);
+
+      const preset = kind === "conic" ? item.figure.preset : kind === "algebra" ? item.figure.preset : null;
+      const viewer = kind === "conic"
+        ? window.ChuanFigure.mount(canvas)
+        : kind === "solid"
+          ? window.ChuanSolid.mount(canvas)
+          : null;
+      if (viewer && viewer.setMode) viewer.setMode("orbit");
+      const nodes = [...steps.querySelectorAll("[data-step]")];
+      let index = 0;
+      let timer = 0;
+      let guard = 0;
+      let seen = false;
+      const solidItem = { solid: item.figure.solid, solidKnown: item.figure.solidKnown };
+      function draw(view) {
+        try {
+          if (kind === "conic") viewer.set(buildConicState(preset, view || null));
+          else if (kind === "algebra") drawAlgebraBoard(canvas, preset, view || null);
+          else if (kind === "board") window.ChuanBoard.draw(canvas, item.figure.board, view || null);
+          else if (kind === "solid") {
+            const graph = solidGraph(solidItem, view || null);
+            if (!graph) throw new Error("这个立体模型没有画出来");
+            viewer.setGraph(graph, !seen);
+            seen = true;
+          }
+          error.hidden = true;
+        } catch (err) {
+          error.hidden = false;
+          error.textContent = "这一步的图形没有画出来：" + (err.message || "页面没有另画一张");
+        }
+      }
+      function paintStep(scroll) {
+        nodes.forEach((node, i) => {
+          if (i === index) {
+            node.classList.add("is-current");
+            node.setAttribute("aria-current", "step");
+          } else {
+            node.classList.remove("is-current");
+            node.removeAttribute("aria-current");
+          }
+        });
+        const step = stepsData[index];
+        stageTitle.textContent = step.title;
+        meta.textContent = "第 " + (index + 1) + " / " + stepsData.length + " 步";
+        draw(step.view);
+        if (scroll && nodes[index]) {
+          guard = performance.now() + 700;
+          nodes[index].scrollIntoView({ block: "nearest" });
+        }
+      }
+      function go(nextIndex, scroll) {
+        index = (nextIndex + stepsData.length) % stepsData.length;
+        paintStep(scroll);
+      }
+      function pause() {
+        clearInterval(timer);
+        timer = 0;
+        play.textContent = "播放";
+      }
+      nodes.forEach((node) => {
+        node.addEventListener("click", () => go(Number(node.dataset.step), false));
+      });
+      prev.addEventListener("click", () => go(index - 1, true));
+      next.addEventListener("click", () => go(index + 1, true));
+      play.addEventListener("click", () => {
+        if (timer) { pause(); return; }
+        play.textContent = "暂停";
+        timer = setInterval(() => go(index + 1, true), 2600);
+      });
+      function onScroll() {
+        if (host.hidden || timer || performance.now() < guard) return;
+        const mid = window.innerHeight * 0.42;
+        let best = -1;
+        let bestD = Infinity;
+        nodes.forEach((node, i) => {
+          const rect = node.getBoundingClientRect();
+          if (rect.bottom < 80 || rect.top > window.innerHeight - 24) return;
+          const dist = Math.abs((rect.top + rect.bottom) / 2 - mid);
+          if (dist < bestD) { bestD = dist; best = i; }
+        });
+        if (best >= 0 && best !== index) {
+          guard = performance.now() + 140;
+          go(best, false);
+        }
+      }
+      guard = performance.now() + 500;
+      window.addEventListener("scroll", onScroll, { passive: true });
+      const observer = new ResizeObserver(() => { if (player) player.redraw(); });
+      observer.observe(canvas);
+      player = {
+        pause: pause,
+        redraw() { draw(stepsData[index].view); },
+        destroy() {
+          pause();
+          window.removeEventListener("scroll", onScroll);
+          observer.disconnect();
+          if (viewer && viewer.destroy) viewer.destroy();
+        },
+      };
+      paintStep(false);
+      requestAnimationFrame(() => { if (player) player.redraw(); });
+    }
+
+    host.querySelector("#import-file").addEventListener("change", (event) => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = "";
+      if (file) readFile(file);
+    });
+    const zone = host.querySelector("#import-drop");
+    zone.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      zone.classList.add("is-over");
+    });
+    zone.addEventListener("dragleave", () => zone.classList.remove("is-over"));
+    zone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      zone.classList.remove("is-over");
+      const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+      if (file) readFile(file);
+    });
+    host.querySelector("#import-clear").addEventListener("click", () => {
+      localStorage.removeItem(STORE);
+      paper = null;
+      current = "";
+      query = "";
+      host.querySelector("#import-q").value = "";
+      hideError();
+      paint();
+    });
+    host.querySelector("#import-sample").addEventListener("click", async () => {
+      try {
+        const res = await fetch("samples/样例试卷.json");
+        if (!res.ok) throw new Error("missing");
+        applyText(await res.text(), "样例试卷.json", false);
+      } catch (err) {
+        showError("没有读到样例文件 samples/样例试卷.json。");
+      }
+    });
+    host.querySelector("#import-copy").addEventListener("click", async () => {
+      const button = host.querySelector("#import-copy");
+      try {
+        const res = await fetch("prompts/试卷转换提示词.md");
+        if (!res.ok) throw new Error("missing");
+        const text = await res.text();
+        const startMatch = /^===== 开始复制 =====$/m.exec(text);
+        const endMatch = /^===== 复制结束 =====$/m.exec(text);
+        const body = startMatch && endMatch && endMatch.index > startMatch.index
+          ? text.slice(startMatch.index + startMatch[0].length, endMatch.index).trim() + "\n"
+          : text.trim() + "\n";
+        const box = host.querySelector("#import-prompt");
+        try {
+          await navigator.clipboard.writeText(body);
+          button.textContent = "已复制";
+          box.hidden = true;
+        } catch (err) {
+          box.hidden = false;
+          box.value = body;
+          box.focus();
+          box.select();
+          button.textContent = "请复制下面的文字";
+        }
+      } catch (err) {
+        showError("没有读到转换提示词。文件在 prompts/试卷转换提示词.md。");
+      }
+      setTimeout(() => { button.textContent = "复制转换提示词"; }, 1600);
+    });
+    host.querySelector("#import-q").addEventListener("input", (event) => {
+      query = event.target.value;
+      paint();
+    });
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE) || "null");
+      if (saved && typeof saved.text === "string" && saved.text) applyText(saved.text, saved.name || "", true);
+    } catch (err) {
+      localStorage.removeItem(STORE);
+    }
+    return {
+      pause() { if (player) player.pause(); },
+      redraw() { if (player) player.redraw(); },
+    };
+  }
+
+  const ROUTES = ["papers", "import", "variant", "algebra", "conic", "solid", "methods"];
 
   function currentRoute() {
     const name = location.hash.replace("#", "");
@@ -2634,6 +3165,7 @@
     });
     if (name !== "solid" && solidApi) solidApi.stop();
     if (name !== "papers" && papersApi) papersApi.pause();
+    if (name !== "import" && importApi) importApi.pause();
     if (name !== "variant" && variantApi) variantApi.pause();
     if (name === "conic" && pendingPreset && conicApi) {
       conicApi.open(pendingPreset);
@@ -2656,6 +3188,7 @@
       if (name === "solid" && solidApi) solidApi.redraw();
       if (name === "algebra" && algebraApi) algebraApi.redraw();
       if (name === "papers" && papersApi) papersApi.redraw();
+      if (name === "import" && importApi) importApi.redraw();
       if (name === "variant" && variantApi) variantApi.redraw();
     });
   }
@@ -2712,6 +3245,7 @@
   solidApi = mountSolid(document.querySelector("#view-solid"));
   algebraApi = mountAlgebra(document.querySelector("#view-algebra"));
   papersApi = mountPapers(document.querySelector("#view-papers"));
+  importApi = mountImport(document.querySelector("#view-import"));
   const variantApi = mountVariant(document.querySelector("#view-variant"));
   mountMethods(document.querySelector("#view-methods"));
   window.addEventListener("hashchange", route);

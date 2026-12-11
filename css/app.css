@@ -425,6 +425,33 @@ canvas.board {
 canvas.board.spin { cursor: grab; }
 .method { margin-top: 12px; }
 .method h3 { margin-bottom: 4px; }
+.card.drop {
+  position: relative;
+  border-style: dashed;
+  margin-bottom: 16px;
+}
+.card.drop.is-over {
+  border-color: var(--accent);
+  background: #fff8f6;
+}
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+.format-line { margin: 0 0 8px; }
+.format-line .tag { margin-right: 8px; }
+.format-note { margin-top: 12px; }
+.format-note summary { cursor: pointer; color: var(--accent); }
+.format-note ul { margin: 8px 0 0; padding-left: 1.2em; }
+.import-search { max-width: 420px; margin-bottom: 12px; }
+.paper-title { margin: 0 0 10px; font-size: 22px; }
+#import-prompt { margin-top: 10px; min-height: 180px; }
 
 @media (max-width: 980px) {
   .shell { grid-template-columns: 1fr; }
