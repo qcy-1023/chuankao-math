@@ -444,6 +444,8 @@ canvas.board.spin { cursor: grab; }
   clip: rect(0, 0, 0, 0);
   border: 0;
 }
+.format-line { margin: 0 0 8px; }
+.format-line .tag { margin-right: 8px; }
 .format-note { margin-top: 12px; }
 .format-note summary { cursor: pointer; color: var(--accent); }
 .format-note ul { margin: 8px 0 0; padding-left: 1.2em; }

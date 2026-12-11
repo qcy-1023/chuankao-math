@@ -2622,9 +2622,11 @@
     host.innerHTML = `
       <p class="eyebrow">整卷导入 · 川考试卷包</p>
       <h2>导入转换后的试卷</h2>
-      <p class="lead">先在网页外面，把整卷、答案和书面解析交给免费模型，并贴上转换提示词。模型写成川考试卷包之后，把 .json 或只含一个 json 代码块的 .md 传到这里。页面不调用模型。文件只留在这台浏览器里。</p>
+      <p class="lead">先在网页外面，把整卷、答案和书面解析交给免费模型，并贴上转换提示词。模型写成川考试卷包之后，再把文件传到下面。页面不调用模型。文件只留在这台浏览器里。</p>
       <div class="card drop" id="import-drop">
-        <p>把文件拖到这里，或选择文件。扫描版 PDF 和照片请先在网页外转成文字，页面不识图。</p>
+        <p>把文件拖到这里，或选择文件。</p>
+        <p class="format-line"><span class="tag">支持</span>.json，以及内容为川考试卷包的 .md、.markdown、.txt。</p>
+        <p class="format-line"><span class="tag">不支持</span>直接上传 PDF、扫描件和图片。这些要先在网页外转成文字，再用转换提示词整理成川考试卷包。</p>
         <div class="row">
           <label class="btn" for="import-file">选择文件</label>
           <button type="button" class="btn ghost" id="import-sample">导入样例</button>
@@ -2760,7 +2762,7 @@
         return;
       }
       if (/^image\//.test(file.type) || /\.(png|jpe?g|gif|webp|bmp|heic)$/i.test(name)) {
-        showError("页面不接收图片。请上传 .json 或 .md。");
+        showError("页面不接收图片。请上传 .json，或内容为川考试卷包的 .md、.markdown、.txt。");
         return;
       }
       if (file.size > 1.5 * 1024 * 1024) {
@@ -3102,12 +3104,10 @@
         const res = await fetch("prompts/试卷转换提示词.md");
         if (!res.ok) throw new Error("missing");
         const text = await res.text();
-        const startMark = "===== 开始复制 =====";
-        const endMark = "===== 复制结束 =====";
-        const start = text.indexOf(startMark);
-        const end = text.indexOf(endMark);
-        const body = start >= 0 && end > start
-          ? text.slice(start + startMark.length, end).trim() + "\n"
+        const startMatch = /^===== 开始复制 =====$/m.exec(text);
+        const endMatch = /^===== 复制结束 =====$/m.exec(text);
+        const body = startMatch && endMatch && endMatch.index > startMatch.index
+          ? text.slice(startMatch.index + startMatch[0].length, endMatch.index).trim() + "\n"
           : text.trim() + "\n";
         const box = host.querySelector("#import-prompt");
         try {
